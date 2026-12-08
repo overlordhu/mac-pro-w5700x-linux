@@ -1,0 +1,10 @@
+# /etc/default/w5700x-od - W5700X overdrive settings applied at boot by w5700x-od.
+# Changes take effect at the next boot.
+
+# GFX clock ceiling in MHz.
+TOP_MHZ=1800
+
+# Voltage curve: three "MHz mV" points, ascending.
+# Conservative default; lower the voltages in small steps only after long
+# stable runs. Raise voltage before raising a clock.
+CURVE="300 750 1400 825 1800 975"

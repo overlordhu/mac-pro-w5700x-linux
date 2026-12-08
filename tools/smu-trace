@@ -1,0 +1,32 @@
+#!/bin/bash
+# smu-trace - log every message amdgpu sends to the SMU, with the kernel stack.
+# Copyright (c) 2026 OneWeb Kft. - MIT License
+#
+# Uses a kprobe on smu_cmn_send_smc_msg_with_param (needs CONFIG_KPROBE_EVENTS
+# and tracefs). Message numbers are the PPSMC_MSG_* values from
+# drivers/gpu/drm/amd/pm/swsmu/inc/pmfw_if/smu_v11_0_ppsmc.h, e.g.
+#   0x12 TransferTableSmu2Dram   0x13 TransferTableDram2Smu   0x40 NumOfDisplays
+# The 'msg' argument is the driver's generic index; the stack shows who sent it.
+#
+# Usage: sudo smu-trace [seconds]   (default 20)
+set -eu
+SECS=${1:-20}
+T=/sys/kernel/tracing
+[ -d $T/events ] || mount -t tracefs nodev $T
+grep -q ' smu_cmn_send_smc_msg_with_param' /proc/kallsyms || { echo "symbol not found (amdgpu not loaded?)"; exit 1; }
+cleanup() {
+    echo 0 > $T/tracing_on
+    echo 0 > $T/events/kprobes/smumsg/enable 2>/dev/null || true
+    echo '!stacktrace' > $T/events/kprobes/smumsg/trigger 2>/dev/null || true
+    echo '-:smumsg' >> $T/kprobe_events 2>/dev/null || true
+}
+trap cleanup EXIT
+echo 0 > $T/tracing_on; echo > $T/trace
+grep -q smumsg $T/kprobe_events || echo 'p:smumsg amdgpu:smu_cmn_send_smc_msg_with_param msg=%si:u32 param=%dx:u32' >> $T/kprobe_events
+echo stacktrace > $T/events/kprobes/smumsg/trigger
+echo 1 > $T/events/kprobes/smumsg/enable
+echo 1 > $T/tracing_on
+sleep "$SECS"
+echo 0 > $T/tracing_on
+grep -v '^#' $T/trace
+echo "messages: $(grep -c 'smumsg:' $T/trace)"

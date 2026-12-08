@@ -1,0 +1,56 @@
+#!/bin/bash
+# w5700x-od - apply the W5700X overdrive clock ceiling and voltage curve at boot.
+# Copyright (c) 2026 OneWeb Kft. - MIT License
+#
+# Started by udev when amdgpu binds the card (99-w5700x-od.rules). Waits for
+# the overdrive interface that vfct_patch enables, writes the settings from
+# /etc/default/w5700x-od and commits them. Logs to /var/log/w5700x-od.log.
+# Skipped entirely when the kernel command line contains w5700x_od=off.
+
+grep -qw w5700x_od=off /proc/cmdline && {
+    echo "$(date -u +%T) disabled by kernel arg w5700x_od=off" >>/var/log/w5700x-od.log
+    exit 0
+}
+exec 9>/run/w5700x-od.lock
+flock -n 9 || exit 0
+exec >>/var/log/w5700x-od.log 2>&1
+
+CONF=/etc/default/w5700x-od
+ts() { date -u +%T.%3N; }
+up() { cut -d' ' -f1 /proc/uptime; }
+echo "=== $(ts) start up=$(up)s ==="
+
+# Find the Apple W5700X MPX module by subsystem ID, whatever slot it is in.
+D=""
+for _ in $(seq 1 600); do
+    for d in /sys/bus/pci/drivers/amdgpu/0000:*; do
+        [ -e "$d/subsystem_device" ] || continue
+        [ "$(cat "$d/subsystem_vendor" 2>/dev/null)" = 0x106b ] &&
+            [ "$(cat "$d/subsystem_device" 2>/dev/null)" = 0x0212 ] && D=$d
+    done
+    [ -n "$D" ] && break
+    sleep 0.1
+done
+[ -n "$D" ] || { echo "$(ts) W5700X not found"; exit 0; }
+echo "$(ts) card $D up=$(up)s"
+
+# Wait for the populated overdrive interface.
+for _ in $(seq 1 600); do
+    grep -q OD_SCLK "$D/pp_od_clk_voltage" 2>/dev/null && break
+    sleep 0.1
+done
+grep -q OD_SCLK "$D/pp_od_clk_voltage" 2>/dev/null || {
+    echo "$(ts) overdrive interface empty - is vfct_patch loaded and the OD bit (0x4000) set in amdgpu.ppfeaturemask?"
+    exit 0
+}
+
+TOP_MHZ=1800
+CURVE="300 750 1400 825 1800 975"
+[ -r "$CONF" ] && . "$CONF"
+set -- $CURVE
+[ $# -eq 6 ] || { echo "$(ts) CURVE needs 6 numbers (3 MHz/mV pairs), got: $CURVE"; exit 1; }
+
+w() { echo "$1" > "$D/pp_od_clk_voltage" && echo "$(ts) '$1' ok" || { echo "$(ts) '$1' FAILED"; return 1; }; }
+w "s 0 300" && w "s 1 $TOP_MHZ" && w "vc 0 $1 $2" && w "vc 1 $3 $4" && w "vc 2 $5 $6" &&
+    echo c > "$D/pp_od_clk_voltage" && echo "$(ts) COMMIT OK up=$(up)s ceiling ${TOP_MHZ} MHz curve $CURVE" ||
+    echo "$(ts) COMMIT FAIL up=$(up)s - check dmesg for 'SMU: No response' and see the README (MCLK DPM)"

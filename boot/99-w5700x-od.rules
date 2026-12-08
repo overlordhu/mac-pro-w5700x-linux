@@ -1,0 +1,2 @@
+# Apply W5700X overdrive settings as soon as amdgpu binds the card.
+ACTION=="bind", SUBSYSTEM=="pci", DRIVER=="amdgpu", ATTR{vendor}=="0x1002", ATTR{subsystem_vendor}=="0x106b", ATTR{subsystem_device}=="0x0212", RUN+="/bin/sh -c 'nohup /usr/local/sbin/w5700x-od >/dev/null 2>&1 &'"

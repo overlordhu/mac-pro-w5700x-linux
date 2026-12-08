@@ -1,0 +1,10 @@
+#!/bin/sh
+# Load vfct_patch before any driver binds, so amdgpu reads the patched
+# powerplay table. amdgpu probes at udev coldplug, after init-top.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+    prereqs) prereqs; exit 0;;
+esac
+grep -qw w5700x_od=off /proc/cmdline && exit 0
+modprobe vfct_patch 2>/dev/null || true

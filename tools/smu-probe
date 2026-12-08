@@ -1,0 +1,48 @@
+#!/bin/bash
+# smu-probe - read-only liveness check of the W5700X SMU (power-management firmware).
+# Copyright (c) 2026 OneWeb Kft. - MIT License
+#
+# Polls two kinds of SMU traffic for a while and reports the first failure:
+#   * pp_features  -> plain SMU messages (GetEnabledSmuFeatures)
+#   * gpu_metrics  -> a table transfer (TransferTableSmu2Dram, msg 0x12)
+# On an affected card the plain messages keep working but the first table
+# transfer after boot hangs ("SMU: No response msg_reg: 12"). Writes nothing.
+#
+# Usage: sudo smu-probe [seconds]   (default 120)
+set -u
+SECS=${1:-120}
+D=""
+for d in /sys/bus/pci/drivers/amdgpu/0000:*; do
+    [ "$(cat "$d/subsystem_vendor" 2>/dev/null)" = 0x106b ] &&
+        [ "$(cat "$d/subsystem_device" 2>/dev/null)" = 0x0212 ] && D=$d
+done
+[ -n "$D" ] || { echo "W5700X (106b:0212) not bound to amdgpu"; exit 1; }
+up() { cut -d' ' -f1 /proc/uptime; }
+errs() { dmesg | grep -c 'SMU: No response'; }
+
+echo "card: $D"
+echo "kernel cmdline mask: $(grep -oE 'amdgpu.ppfeaturemask=\S+' /proc/cmdline || echo default)"
+echo "SMU errors so far: $(errs)"
+if f=$(timeout 6 cat "$D/pp_features" 2>/dev/null); then
+    echo "$f" | head -1
+    echo "$f" | grep -E 'DPM_UCLK|DPM_GFXCLK|DS_UCLK' | sed 's/^/  /'
+else
+    echo "pp_features: no answer (SMU already unresponsive)"
+fi
+
+end=$(( $(date +%s) + SECS ))
+n=0
+while [ "$(date +%s)" -lt "$end" ]; do
+    n=$((n + 1))
+    if ! timeout 6 cat "$D/pp_features" >/dev/null 2>&1; then
+        echo "FAIL plain message at up=$(up)s after $n polls"; break
+    fi
+    b=$(timeout 8 cat "$D/gpu_metrics" 2>/dev/null | wc -c)
+    if [ "$b" -eq 0 ]; then
+        echo "FAIL table transfer (gpu_metrics) at up=$(up)s after $n polls"; break
+    fi
+    sleep 1
+done
+[ "$(date +%s)" -ge "$end" ] && echo "OK: $n polls of plain messages + table transfers, no failure"
+echo "SMU errors now: $(errs)"
+dmesg | grep 'SMU: No response' | head -1

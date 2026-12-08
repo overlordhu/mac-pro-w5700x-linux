@@ -1,0 +1,16 @@
+# Example GRUB entry that boots with the overdrive automation disabled.
+# Append to /etc/grub.d/40_custom, adjust kernel, root UUID and parameters to
+# match your default entry (copy them from /boot/grub/grub.cfg), then run
+# `sudo update-grub`. One-shot use: `sudo grub-reboot w5700x-od-off && sudo reboot`.
+# Alternative without an entry: press `e` in the GRUB menu and add w5700x_od=off.
+
+menuentry 'Ubuntu (W5700X OD off)' --id w5700x-od-off {
+	recordfail
+	load_video
+	insmod gzio
+	insmod part_gpt
+	insmod ext2
+	search --no-floppy --fs-uuid --set=root YOUR-ROOT-UUID
+	linux	/boot/vmlinuz-YOUR-KERNEL root=UUID=YOUR-ROOT-UUID ro amdgpu.ppfeaturemask=0xfff5fffd w5700x_od=off
+	initrd	/boot/initrd.img-YOUR-KERNEL
+}

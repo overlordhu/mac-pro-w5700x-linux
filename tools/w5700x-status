@@ -1,0 +1,20 @@
+#!/bin/bash
+# w5700x-status - one-screen health check of the W5700X setup.
+# Copyright (c) 2026 OneWeb Kft. - MIT License
+D=""
+for d in /sys/bus/pci/drivers/amdgpu/0000:*; do
+    [ "$(cat "$d/subsystem_vendor" 2>/dev/null)" = 0x106b ] &&
+        [ "$(cat "$d/subsystem_device" 2>/dev/null)" = 0x0212 ] && D=$d
+done
+echo "kernel:        $(uname -r)"
+echo "cmdline mask:  $(grep -oE 'amdgpu.ppfeaturemask=\S+' /proc/cmdline || echo 'not set')"
+echo "escape switch: $(grep -qw w5700x_od=off /proc/cmdline && echo 'ACTIVE (w5700x_od=off)' || echo off)"
+echo "card:          ${D:-not found}"
+echo "vfct_patch:    $(dmesg | grep -m1 -oE 'vfct_patch: (OD caps enabled|caps already set|.*not found).*' || echo 'not loaded this boot')"
+echo "dkms:          $(dkms status vfct_patch 2>/dev/null | tr '\n' ';')"
+echo "SMU errors:    $(dmesg | grep -c 'SMU: No response')"
+echo "last apply:    $(grep -E 'COMMIT' /var/log/w5700x-od.log 2>/dev/null | tail -1)"
+[ -n "$D" ] && { echo "--- pp_od_clk_voltage"; timeout 5 cat "$D/pp_od_clk_voltage" 2>&1 | sed -n '1,7p'; }
+[ -n "$D" ] && { H=$(ls -d "$D"/hwmon/hwmon* 2>/dev/null | head -1)
+  [ -n "$H" ] && echo "power:         $(( $(cat "$H/power1_average" 2>/dev/null || echo 0) / 1000000 )) W   edge $(( $(cat "$H/temp1_input" 2>/dev/null || echo 0) / 1000 )) C   junction $(( $(cat "$H/temp2_input" 2>/dev/null || echo 0) / 1000 )) C"; }
+echo "note: pp_dpm_sclk and freq1_input do not report the real clock in this mode; use a benchmark."
