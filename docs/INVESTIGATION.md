@@ -2,7 +2,7 @@
 
 A condensed log of the investigation behind this repository: what was tried, what each test
 showed, and which assumptions turned out to be wrong. The long-form write-up is on the OneWeb
-knowledge base: <https://oneweb.hu/en/tudastar/mac-pro-w5700x-linux-full-clocks>.
+knowledge base: <https://oneweb.hu/en/knowledge-base/mac-pro-w5700x-linux-full-clocks>.
 
 ## Starting point
 

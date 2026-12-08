@@ -228,4 +228,4 @@ MIT, Copyright (c) 2026 OneWeb Kft. The kernel module is declared `Dual MIT/GPL`
 into GPL kernels without restrictions. See [LICENSE](LICENSE).
 
 Written up in more depth on the OneWeb knowledge base:
-<https://oneweb.hu/en/tudastar/mac-pro-w5700x-linux-full-clocks>
+<https://oneweb.hu/en/knowledge-base/mac-pro-w5700x-linux-full-clocks>
